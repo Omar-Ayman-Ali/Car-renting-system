@@ -8,15 +8,6 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityManagerFactory;
 import java.util.function.Function;
 
-/**
- * Bonus Task 2: update and delete existing records using EntityManager.
- *
- * Updates load the entity with em.find(), change it with a setter, and let
- * Hibernate write the change on commit (dirty checking).
- * Deletes load the entity and call em.remove().
- *
- * Every method returns false when the record does not exist.
- */
 public class ReservationManager {
 
     private final EntityManagerFactory emf;
@@ -24,8 +15,6 @@ public class ReservationManager {
     public ReservationManager(EntityManagerFactory emf) {
         this.emf = emf;
     }
-
-    // ---------------------------------------------------------------- updates
 
     public boolean updateCarDailyRate(int carId, double newRate) {
         if (newRate <= 0) {
@@ -97,8 +86,6 @@ public class ReservationManager {
         });
     }
 
-    // ---------------------------------------------------------------- deletes
-
     public boolean deletePayment(int paymentId) {
         return inTransaction(em -> {
             Payment payment = em.find(Payment.class, paymentId);
@@ -110,7 +97,6 @@ public class ReservationManager {
         });
     }
 
-    /** Deletes a reservation together with its payments (payment.reservation_id is NOT NULL). */
     public boolean deleteReservation(int reservationId) {
         return inTransaction(em -> {
             Reservation reservation = em.find(Reservation.class, reservationId);
@@ -125,7 +111,6 @@ public class ReservationManager {
         });
     }
 
-    /** Deletes a customer only if they have no reservations, so booking history is never lost. */
     public boolean deleteCustomer(int customerId) {
         return inTransaction(em -> {
             Customer customer = em.find(Customer.class, customerId);
@@ -140,9 +125,6 @@ public class ReservationManager {
         });
     }
 
-    // ---------------------------------------------------------------- helper
-
-    /** Runs the work in one transaction; rolls back and rethrows on any error. */
     private <T> T inTransaction(Function<EntityManager, T> work) {
         EntityManager em = emf.createEntityManager();
         try {

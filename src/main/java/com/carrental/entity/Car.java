@@ -36,7 +36,6 @@ public class Car {
     @Column(nullable = false)
     private int seating_capacity;
 
-    // added by migration V3__add_mileage.sql
     @Column(nullable = false)
     private int mileage = 0;
 

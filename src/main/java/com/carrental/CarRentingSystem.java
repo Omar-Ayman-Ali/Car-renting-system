@@ -9,25 +9,6 @@ import java.util.List;
 import java.util.Map;
 import org.flywaydb.core.Flyway;
 
-/**
- * Entry point.
- *
- * Default run (Flyway mode):
- *   1. Flyway applies db/migration (tables, views, functions, procedures, indexes, column updates)
- *   2. Hibernate starts and validates the entities against that schema
- *   3. DataSeeder inserts sample rows (only if the database is empty)
- *   4. The materialized view is refreshed so it includes the seeded rows
- *   5. Short demo of the view, materialized view, function, procedure, update and delete
- *
- * Hibernate-only run (-Dschema.mode=hibernate):
- *   Flyway is skipped and Hibernate creates the tables itself (hbm2ddl.auto=update).
- *   Views, functions and procedures then come from running
- *   src/main/resources/db/migration/V2__database_objects.sql by hand.
- *
- * Connection settings can be overridden with -Ddb.url, -Ddb.user and -Ddb.password.
- *
- * @author Omar Ayman
- */
 public class CarRentingSystem {
 
     private static final String DB_URL = System.getProperty("db.url", "jdbc:postgresql://localhost:5432/car_rental");
@@ -57,13 +38,10 @@ public class CarRentingSystem {
         }
     }
 
-    // ------------------------------------------------------------------ setup
-
     private static void runMigrations() {
         Flyway flyway = Flyway.configure()
                 .dataSource(DB_URL, DB_USER, DB_PASSWORD)
                 .locations("classpath:db/migration")
-                // a database whose tables were already created by Hibernate is treated as V1
                 .baselineOnMigrate(true)
                 .load();
         int applied = flyway.migrate().migrationsExecuted;
@@ -91,7 +69,6 @@ public class CarRentingSystem {
         }
     }
 
-    /** The materialized view stores a snapshot, so refresh it after new data is inserted. */
     private static void refreshBranchRevenue(EntityManagerFactory emf) {
         EntityManager em = emf.createEntityManager();
         try {
@@ -105,8 +82,6 @@ public class CarRentingSystem {
             em.close();
         }
     }
-
-    // ------------------------------------------------------------------ demos
 
     @SuppressWarnings("unchecked")
     private static void demoAdvancedObjects(EntityManagerFactory emf) {
@@ -140,7 +115,6 @@ public class CarRentingSystem {
         }
     }
 
-    /** Creates a reservation with the stored procedure, then updates and deletes records with EntityManager. */
     private static void demoUpdateAndDelete(EntityManagerFactory emf) {
         ReservationManager manager = new ReservationManager(emf);
         LocalDate from = LocalDate.of(2027, 2, 1);

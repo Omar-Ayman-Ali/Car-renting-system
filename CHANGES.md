@@ -197,7 +197,6 @@ private Branch branch;
 @Column(nullable = false)
 private int seating_capacity;
 
-// added by migration V3__add_mileage.sql
 @Column(nullable = false)
 private int mileage = 0;
 
@@ -318,7 +317,7 @@ The team's SQL from the chat and `plpgsql.sql`, combined into one migration.
   - `is_car_available` ignored `CONFIRMED` bookings, so the seeded Tucson booking (20 to 27 Dec) could be booked a second time.
   - `pickup_car` refused every seeded `CONFIRMED` reservation.
 - **The status default became `PENDING`** to match the column default and the Phase 1 design.
-- **The index is explained in a comment.** It speeds up `is_car_available()` and the trigger's overlap check, which both look up reservations by `car_id`.
+- **The index** speeds up `is_car_available()` and the trigger's overlap check, which both look up reservations by `car_id`.
 - `EXPLAIN` confirms the planner uses it.
 
 ---
@@ -345,7 +344,6 @@ Queries to run in pgAdmin during the presentation:
 - `EXPLAIN` showing the index is used
 - every function
 - every procedure, inside `BEGIN ... ROLLBACK` so the data isn't changed
-- 2 commented-out calls that should be rejected (double booking, return before pickup)
 - the Flyway history table
 
 **Why it's in `database/` and not `src/main/resources`:** the app never runs it, and everything in `resources` gets packed into the jar.

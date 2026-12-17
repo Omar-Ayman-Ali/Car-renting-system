@@ -10,15 +10,10 @@
     <class>com.carrental.entity.Payment</class>
     <exclude-unlisted-classes>true</exclude-unlisted-classes>
     <properties>
-      <!-- Same defaults as CarRentingSystem.java, which also passes them to Flyway.
-           Override at run time with -Ddb.url=... -Ddb.user=... -Ddb.password=... -->
       <property name="jakarta.persistence.jdbc.driver" value="org.postgresql.Driver"/>
       <property name="jakarta.persistence.jdbc.url" value="jdbc:postgresql://localhost:5432/car_rental"/>
       <property name="jakarta.persistence.jdbc.user" value="postgres"/>
       <property name="jakarta.persistence.jdbc.password" value="postgres"/>
-      <!-- Default mode: Flyway owns the schema (db/migration) and Hibernate only checks
-           that the entities match it. Running with -Dschema.mode=hibernate skips Flyway and
-           switches this to "update" so Hibernate creates the tables itself (requirement 1). -->
       <property name="hibernate.hbm2ddl.auto" value="validate"/>
       <property name="hibernate.show_sql" value="true"/>
       <property name="hibernate.format_sql" value="true"/>

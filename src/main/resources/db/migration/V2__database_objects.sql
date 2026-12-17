@@ -1,11 +1,3 @@
--- V2: advanced database objects (views, materialized view, indexes, PL/pgSQL).
--- Booking life cycle: PENDING -> CONFIRMED -> ACTIVE -> COMPLETED, or CANCELLED.
--- A car counts as booked while its reservation is CONFIRMED or ACTIVE.
-
-
--- =====================================================================
--- View: hides the five joins needed to read a reservation
--- =====================================================================
 CREATE OR REPLACE VIEW v_reservation_details AS
 SELECT r.reservation_id,
        c.customer_id,
@@ -27,11 +19,6 @@ JOIN employee e ON e.employee_id = r.employee_id
 JOIN branch pb ON pb.branch_id  = r.pickup_branch_id
 JOIN branch rb ON rb.branch_id  = r.return_branch_id;
 
-
--- =====================================================================
--- Materialized view: revenue report per pickup branch
--- (a stored snapshot: run REFRESH MATERIALIZED VIEW after data changes)
--- =====================================================================
 CREATE MATERIALIZED VIEW mv_branch_revenue AS
 SELECT b.branch_id,
        b.branch_name,
@@ -42,21 +29,11 @@ FROM branch b
 LEFT JOIN reservation r ON r.pickup_branch_id = b.branch_id
 GROUP BY b.branch_id, b.branch_name;
 
--- Unique index allows REFRESH ... CONCURRENTLY (no table lock)
 CREATE UNIQUE INDEX idx_mv_branch_revenue
     ON mv_branch_revenue (branch_id);
 
-
--- =====================================================================
--- Index: speeds up "reservations of this car" lookups, used by
--- is_car_available() and the overlap check in the reservation trigger
--- =====================================================================
 CREATE INDEX idx_reservation_car ON reservation (car_id);
 
-
--- =====================================================================
--- PL/pgSQL: functions, procedures, triggers
--- =====================================================================
 CREATE OR REPLACE FUNCTION is_car_available(p_car_id INT, p_from DATE, p_to DATE)
 RETURNS BOOLEAN
 LANGUAGE plpgsql
