@@ -1,5 +1,2 @@
 ALTER TABLE car
-    ADD COLUMN IF NOT EXISTS mileage INTEGER NOT NULL DEFAULT 0;
-
-ALTER TABLE car
-    ADD CONSTRAINT ck_car_mileage CHECK (mileage >= 0);
+    ADD COLUMN IF NOT EXISTS mileage INT NOT NULL DEFAULT 0 CHECK (mileage >= 0);
