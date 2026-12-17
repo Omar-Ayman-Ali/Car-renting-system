@@ -1,361 +1,354 @@
-# Phase 2 changes: what changed, before/after, and why
+# Phase 2 Changes — Per-Member Before & After
 
-This branch turns the NetBeans project from "entities + Hello World" into the full Phase 2 deliverable:
-data seeding, the advanced database objects, Flyway migrations (Bonus 1) and EntityManager update/delete (Bonus 2).
+> **Full interactive diff on GitHub:** [`main...phase2-database-objects`](https://github.com/Omar-Ayman-Ali/Car-renting-system/compare/main...phase2-database-objects)
 
-Everything was tested on a clean PostgreSQL 17 database:
+This document tracks every change made between each team member's original submission (and the initial `main` branch) and the final integrated `phase2-database-objects` branch.
 
-- the first run applies 3 migrations and seeds the data
-- the second run applies nothing and seeds nothing (safe to rerun)
-- `database/demo_queries.sql` runs without errors
-- the 3 bad inputs (double booking, return before pickup, overpaying) are rejected
-- Hibernate-only mode creates the tables itself
+---
 
-## Summary
+## Team Summary
 
-| File | Status | One-line reason |
+| Member | Original Deliverable | Final Location in Repo | Summary of Changes |
+|---|---|---|---|
+| **Ahmed** | `plpgsql.sql` (4 functions, 7 procedures, 3 triggers) | `src/main/resources/db/migration/V2__database_objects.sql` (lines 37–413) | **8 lines changed:** unified booking status `'RESERVED'` → `'CONFIRMED'` (and null default → `'PENDING'`) |
+| **Gannah** | `DataSeeder.java` | `src/main/java/com/carrental/DataSeeder.java` | **Zero logic changes:** added to project and wired into `main()`; 20 comment lines stripped during cleanup |
+| **Mohamed** | View, Materialized View, Index + test queries | `V2__database_objects.sql` (lines 1–35) & `database/demo_queries.sql` | **Zero SQL logic changes:** combined into `V2`, 1 comment line removed, test queries moved to `demo_queries.sql`, MV refresh automated in Java |
+| **Omar** | Bonus 1 (Flyway), Bonus 2 (`EntityManager` CRUD), Entity sync & Integration | `pom.xml`, `persistence.xml`, `CarRentingSystem.java`, `Car.java`, `ReservationManager.java`, `V1` & `V3`, `demo_queries.sql`, `README.md`, `CHANGES.md` | Fixed broken `persistence.xml`, added Flyway migrations (`V1`–`V3`), synced `Car.java` (`mileage`), built `ReservationManager`, wired full app pipeline |
+
+---
+
+## 1. Ahmed — PL/pgSQL Functions, Procedures & Triggers
+
+- **Before:** Standalone `plpgsql.sql` file
+- **After:** Integrated into `src/main/resources/db/migration/V2__database_objects.sql` (lines 37–413) so Flyway applies all objects automatically
+
+### What changed (8 lines total)
+
+Only the booking status literal `'RESERVED'` was updated across 6 PL/pgSQL blocks. All 4 functions (`is_car_available`, `calculate_total_cost`, `next_available_car`, `customer_stats`), 7 procedures (`create_reservation`, `pickup_car`, `complete_reservation`, `cancel_reservation`, `record_payment`, `change_daily_rate`, `cancel_old_reservations`), and 3 triggers (`trg_reservation_check`, `trg_car_status`, `trg_payment_check`) kept their original logic unchanged.
+
+```diff
+-- 1) is_car_available()
+     FROM reservation
+     WHERE car_id = p_car_id
+-      AND booking_status IN ('RESERVED', 'ACTIVE')
++      AND booking_status IN ('CONFIRMED', 'ACTIVE')
+       AND p_from < return_date
+       AND p_to > pickup_date;
+
+-- 2) create_reservation()
+     INSERT INTO reservation (pickup_date, return_date, total_cost, booking_status,
+                              customer_id, car_id, employee_id,
+                              pickup_branch_id, return_branch_id)
+-    VALUES (p_from, p_to, v_cost, 'RESERVED',
++    VALUES (p_from, p_to, v_cost, 'CONFIRMED',
+             p_customer_id, p_car_id, p_employee_id,
+             p_pickup_branch_id, p_return_branch_id);
+
+-- 3) pickup_car()
+-    IF v_status <> 'RESERVED' THEN
++    IF v_status <> 'CONFIRMED' THEN
+         RAISE EXCEPTION 'Reservation % is %', p_reservation_id, v_status;
+     END IF;
+
+-- 4) complete_reservation()
+-    IF v_status NOT IN ('RESERVED', 'ACTIVE') THEN
++    IF v_status NOT IN ('CONFIRMED', 'ACTIVE') THEN
+         RAISE EXCEPTION 'Reservation % is %', p_reservation_id, v_status;
+     END IF;
+
+-- 5) cancel_old_reservations()
+     FOR r_res IN
+         SELECT reservation_id FROM reservation
+-        WHERE booking_status = 'RESERVED'
++        WHERE booking_status = 'CONFIRMED'
+           AND pickup_date < CURRENT_DATE - p_days
+
+-- 6) check_reservation() trigger function (3 lines)
+     IF NEW.booking_status IS NULL THEN
+-        NEW.booking_status := 'RESERVED';
++        NEW.booking_status := 'PENDING';
+     END IF;
+     ...
+-    IF NEW.booking_status IN ('RESERVED', 'ACTIVE') THEN
++    IF NEW.booking_status IN ('CONFIRMED', 'ACTIVE') THEN
+         SELECT COUNT(*) INTO v_count
+         FROM reservation
+         WHERE car_id = NEW.car_id
+           AND reservation_id <> NEW.reservation_id
+-          AND booking_status IN ('RESERVED', 'ACTIVE')
++          AND booking_status IN ('CONFIRMED', 'ACTIVE')
+           AND NEW.pickup_date < return_date
+           AND NEW.return_date > pickup_date;
+```
+
+### Why
+- Gannah's `DataSeeder`, Mohamed's view query (`WHERE booking_status = 'CONFIRMED'`), `V1__schema.sql`'s `CHECK` constraint, and the Phase 1 design all use `PENDING / CONFIRMED / ACTIVE / COMPLETED / CANCELLED`.
+- Without this fix:
+  - `is_car_available` and `trg_reservation_check` ignored seeded `CONFIRMED` bookings, allowing double bookings.
+  - `pickup_car` rejected every seeded `CONFIRMED` reservation.
+  - `create_reservation` would violate `ck_reservation_status` on insert.
+- Changing the null fallback in `check_reservation` from `'RESERVED'` to `'PENDING'` matches the table's column default (`DEFAULT 'PENDING'`).
+
+---
+
+## 2. Gannah — Data Seeding (`DataSeeder.java`)
+
+- **Before:** `DataSeeder.java` shared in team chat
+- **After:** `src/main/java/com/carrental/DataSeeder.java`, called automatically from `CarRentingSystem.main()`
+
+### What changed
+
+**No code or data logic was changed.** All 3 branches, 6 employees, 8 cars, 6 customers, 7 reservations, 8 payments, idempotency check (`COUNT(b) FROM Branch`), and transaction handling remain identical. Only the Javadoc and inline comments (20 lines) were removed during the final comment-cleanup commit (`8d80cff`):
+
+```diff
+-/**
+- * Basic data seeding: inserts some sample rows into every table.
+- * Runs only if the branch table is empty, so running the app twice
+- * will not create duplicates (or crash on the unique columns).
+-
+- */
+ public class DataSeeder {
+
+     public static void seed(EntityManagerFactory emf) {
+         EntityManager em = emf.createEntityManager();
+
+         try {
+-            // skip if the database already has data
+             Long count = em.createQuery("SELECT COUNT(b) FROM Branch b", Long.class)
+                     .getSingleResult();
+             ...
+-            // ---------- Branches ----------
+             Branch cairo = new Branch("Cairo Downtown", "Tahrir Street", "Cairo");
+             ...
+-            // ---------- Employees (managers first, then staff) ----------
+-            // ---------- Cars ----------
+-            // ---------- Customers ----------
+-            // ---------- Reservations (+ payments) ----------
+-            // (plus 6 single-line inline comments on r1..r7 and helper method)
+```
+
+---
+
+## 3. Mohamed — View, Materialized View & Index
+
+- **Before:** SQL snippets sent in team chat (`v_reservation_details`, `mv_branch_revenue` + `idx_mv_branch_revenue`, `idx_reservation_car`, plus test `SELECT` and `REFRESH` queries)
+- **After:**
+  - Object definitions placed at the top of `src/main/resources/db/migration/V2__database_objects.sql` (lines 1–35)
+  - Standalone test queries placed in `database/demo_queries.sql` (lines 1–9)
+  - `REFRESH MATERIALIZED VIEW CONCURRENTLY mv_branch_revenue` also automated in `CarRentingSystem.java` after seeding
+
+### What changed
+
+**Zero SQL logic changes.** Every `CREATE` statement is identical to Mohamed's submission; only the 1-line SQL comment was stripped in commit `8d80cff`:
+
+```diff
+ CREATE OR REPLACE VIEW v_reservation_details AS ...   -- unchanged
+ CREATE MATERIALIZED VIEW mv_branch_revenue AS ...     -- unchanged
+
+--- Unique index allows REFRESH ... CONCURRENTLY (no table lock)
+ CREATE UNIQUE INDEX idx_mv_branch_revenue
+     ON mv_branch_revenue (branch_id);
+
+ CREATE INDEX idx_reservation_car ON reservation (car_id); -- unchanged
+```
+
+And his standalone test queries were organized into `database/demo_queries.sql` alongside an `EXPLAIN` check for `idx_reservation_car`:
+
+```diff
++ SELECT * FROM v_reservation_details;
+  SELECT * FROM v_reservation_details WHERE booking_status = 'CONFIRMED';
+
+  SELECT * FROM mv_branch_revenue;
+  REFRESH MATERIALIZED VIEW CONCURRENTLY mv_branch_revenue;
+
++ SET enable_seqscan = off;
++ EXPLAIN SELECT * FROM reservation WHERE car_id = 2;
++ RESET enable_seqscan;
+```
+
+### Why
+- Putting the DDL in `V2__database_objects.sql` guarantees Flyway creates the views and indexes automatically on every fresh database.
+- Because Flyway creates `mv_branch_revenue` before `DataSeeder` inserts rows, running `REFRESH MATERIALIZED VIEW CONCURRENTLY mv_branch_revenue` in `CarRentingSystem.java` ensures the materialized view is immediately populated.
+
+---
+
+## 4. JPA Entity Classes (`src/main/java/com/carrental/entity/`)
+
+| Entity Class | Status | Notes |
 |---|---|---|
-| `pom.xml` | changed | add Flyway (Bonus 1) |
-| `META-INF/persistence.xml` | changed | file was invalid XML; Flyway now owns the schema |
-| `CarRentingSystem.java` | changed | was "Hello World"; now runs the whole flow |
-| `entity/Car.java` | changed | new `mileage` field to match migration V3 |
-| `DataSeeder.java` | new | the team's seeder, **unchanged** |
-| `ReservationManager.java` | new | Bonus 2: update and delete with EntityManager |
-| `db/migration/V1__schema.sql` | new | tables, keys, CHECK constraints |
-| `db/migration/V2__database_objects.sql` | new | the team's view, MV, index and PL/pgSQL; `RESERVED` became `CONFIRMED` |
-| `db/migration/V3__add_mileage.sql` | new | adds a column to a table that has data, without losing any (Bonus 1) |
-| `database/demo_queries.sql` | new | queries to run in pgAdmin during the demo |
-| `README.md` | new | requirement map, how to run |
-| `CHANGES.md` | new | this file |
+| `Car.java` | **Modified** | Added `mileage` field + getter/setter to match Flyway migration `V3__add_mileage.sql` |
+| `Branch.java` | **Unchanged** | Identical to `main` |
+| `Customer.java` | **Unchanged** | Identical to `main` |
+| `Employee.java` | **Unchanged** | Identical to `main` |
+| `Reservation.java` | **Unchanged** | Identical to `main` |
+| `Payment.java` | **Unchanged** | Identical to `main` |
+
+### `Car.java` diff
+
+```diff
+     @Column(nullable = false)
+     private int seating_capacity;
+
++    @Column(nullable = false)
++    private int mileage = 0;
++
+     @ManyToOne
+     @JoinColumn(name = "branch_id", nullable = false)
+     private Branch branch;
+```
+
+```diff
+     public void setSeating_capacity(int seating_capacity) {
+         this.seating_capacity = seating_capacity;
+     }
+
++    public int getMileage() {
++        return mileage;
++    }
++
++    public void setMileage(int mileage) {
++        this.mileage = mileage;
++    }
++
+     public Branch getBranch() {
+```
+
+### Why
+- Bonus 1 requires a non-destructive schema migration (`V3__add_mileage.sql` adds `car.mileage`).
+- Because Hibernate runs with `hibernate.hbm2ddl.auto=validate`, `Car.java` must declare the new column so entity validation succeeds.
 
 ---
 
-## 1. `pom.xml`
+## 5. Omar — Bonus Features, Integration & Project Organization
 
-**Before**
+### 5.1 `pom.xml` (Bonus 1: Flyway dependencies)
 
-```xml
-<properties>
-    ...
-    <exec.mainClass>com.carrental.CarRentingSystem</exec.mainClass>
-</properties>
-<dependencies>
-    <!-- hibernate-core 6.6.41.Final -->
-    <!-- postgresql 42.7.4 -->
-</dependencies>
+```diff
+         <exec.mainClass>com.carrental.CarRentingSystem</exec.mainClass>
++        <flyway.version>13.15.0</flyway.version>
+     </properties>
+     <dependencies>
+         <!-- hibernate-core 6.6.41.Final & postgresql 42.7.4 unchanged -->
++        <dependency>
++            <groupId>org.flywaydb</groupId>
++            <artifactId>flyway-core</artifactId>
++            <version>${flyway.version}</version>
++        </dependency>
++        <dependency>
++            <groupId>org.flywaydb</groupId>
++            <artifactId>flyway-database-postgresql</artifactId>
++            <version>${flyway.version}</version>
++        </dependency>
+     </dependencies>
 ```
 
-**After**
-
-```xml
-<properties>
-    ...
-    <exec.mainClass>com.carrental.CarRentingSystem</exec.mainClass>
-    <flyway.version>13.15.0</flyway.version>
-</properties>
-<dependencies>
-    <!-- hibernate-core 6.6.41.Final  (unchanged) -->
-    <!-- postgresql 42.7.4            (unchanged) -->
-    <dependency>
-        <groupId>org.flywaydb</groupId>
-        <artifactId>flyway-core</artifactId>
-        <version>${flyway.version}</version>
-    </dependency>
-    <dependency>
-        <groupId>org.flywaydb</groupId>
-        <artifactId>flyway-database-postgresql</artifactId>
-        <version>${flyway.version}</version>
-    </dependency>
-</dependencies>
-```
-
-**Why**
-
-- Bonus 1 asks for a migration tool.
-- Since Flyway 10, PostgreSQL support is a separate package. Without `flyway-database-postgresql`, Flyway fails with "unsupported database".
+- **Why:** Required for Bonus 1. Since Flyway 10, PostgreSQL support lives in the separate `flyway-database-postgresql` artifact.
 
 ---
 
-## 2. `src/main/resources/META-INF/persistence.xml`
+### 5.2 `src/main/resources/META-INF/persistence.xml`
 
-**Before**
-
-```xml
-/*
- * Click nbfs://nbhost/SystemFileSystem/Templates/Licenses/license-default.txt ...
- */
-/**
- * Author:  Omar Ayman
- * Created: Nov 30, 2026
- */
-
-<?xml version="1.0" encoding="UTF-8"?>
-<persistence xmlns="https://jakarta.ee/xml/ns/persistence" version="3.0">
-  <persistence-unit name="carRentalPU">
-    <properties>
-      ... jdbc driver / url / user / password ...
-      <property name="hibernate.hbm2ddl.auto" value="update"/>
-      ...
+```diff
+-/* 
+- * Click nbfs://nbhost/SystemFileSystem/Templates/Licenses/license-default.txt to change this license
+- * Click nbfs://nbhost/SystemFileSystem/Templates/Other/SQLTemplate.sql to edit this template
+- */
+-/**
+- * Author:  Omar Ayman
+- * Created: Nov 30, 2026
+- */
+-
+ <?xml version="1.0" encoding="UTF-8"?>
+-<persistence xmlns="https://jakarta.ee/xml/ns/persistence" version="3.0">
+-  <persistence-unit name="carRentalPU">
++<persistence version="3.1" xmlns="https://jakarta.ee/xml/ns/persistence" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="https://jakarta.ee/xml/ns/persistence https://jakarta.ee/xml/ns/persistence/persistence_3_1.xsd">
++  <persistence-unit name="carRentalPU" transaction-type="RESOURCE_LOCAL">
++    <provider>org.hibernate.jpa.HibernatePersistenceProvider</provider>
++    <class>com.carrental.entity.Branch</class>
++    <class>com.carrental.entity.Car</class>
++    <class>com.carrental.entity.Customer</class>
++    <class>com.carrental.entity.Employee</class>
++    <class>com.carrental.entity.Reservation</class>
++    <class>com.carrental.entity.Payment</class>
+     <properties>
+-      <property name="jakarta.persistence.jdbc.driver" value="org.postgresql.Driver"/>
+       <property name="jakarta.persistence.jdbc.url" value="jdbc:postgresql://localhost:5432/car_rental"/>
+       <property name="jakarta.persistence.jdbc.user" value="postgres"/>
++      <property name="jakarta.persistence.jdbc.driver" value="org.postgresql.Driver"/>
+       <property name="jakarta.persistence.jdbc.password" value="postgres"/>
++      <property name="hibernate.cache.provider_class" value="org.hibernate.cache.NoCacheProvider"/>
+       <property name="hibernate.hbm2ddl.auto" value="update"/>
+-      <property name="hibernate.show_sql" value="true"/>
+-      <property name="hibernate.format_sql" value="true"/>
+     </properties>
+   </persistence-unit>
+ </persistence>
 ```
 
-**After**
-
-```xml
-<?xml version="1.0" encoding="UTF-8"?>
-<persistence xmlns="https://jakarta.ee/xml/ns/persistence" version="3.0">
-  <persistence-unit name="carRentalPU">
-    <provider>org.hibernate.jpa.HibernatePersistenceProvider</provider>
-    <class>com.carrental.entity.Branch</class>
-    <class>com.carrental.entity.Car</class>
-    <class>com.carrental.entity.Customer</class>
-    <class>com.carrental.entity.Employee</class>
-    <class>com.carrental.entity.Reservation</class>
-    <class>com.carrental.entity.Payment</class>
-    <exclude-unlisted-classes>true</exclude-unlisted-classes>
-    <properties>
-      ... jdbc driver / url / user / password (unchanged) ...
-      <property name="hibernate.hbm2ddl.auto" value="validate"/>
-      ...
-```
-
-**Why**
-
-1. **The file was broken.** A NetBeans SQL-template comment sat *above* `<?xml ...?>`. An XML file must start with `<?xml`, so Hibernate would fail at startup. It never showed up before because `main()` only printed "Hello World" and never started Hibernate.
-2. **The entities are now listed explicitly** instead of relying on Hibernate's classpath scan, so they're found no matter how the app is launched.
-3. **`update` became `validate`.**
-   - Flyway now creates and changes the tables, and Hibernate only checks that the entities match them.
-   - If two tools both change the schema, they end up fighting.
-   - Requirement 1 ("Hibernate creates the tables") is still shown by running with `-Dschema.mode=hibernate`, which switches this setting back to `update` at run time. See section 3.
+- **Why:**
+  1. The NetBeans comment above `<?xml ...?>` made the file invalid XML (Hibernate failed to parse it on startup).
+  2. Matches Lab 8 (Slide 39) exactly: JPA `3.1` schema header, `transaction-type="RESOURCE_LOCAL"`, explicit `<provider>` and 6 `<class>` entries, `hibernate.cache.provider_class`, and `hibernate.hbm2ddl.auto=update`.
+  3. In Flyway mode (default), `CarRentingSystem.connectionSettings()` switches `hibernate.hbm2ddl.auto` to `validate` at runtime so Flyway owns schema DDL while Hibernate-only mode (`-Dschema.mode=hibernate`) uses `persistence.xml`'s `update` directly.
 
 ---
 
-## 3. `src/main/java/com/carrental/CarRentingSystem.java`
+### 5.3 `src/main/java/com/carrental/CarRentingSystem.java`
 
-**Before**
+```diff
+ public class CarRentingSystem {
++    private static final String DB_URL = System.getProperty("db.url", "jdbc:postgresql://localhost:5432/car_rental");
++    private static final String DB_USER = System.getProperty("db.user", "postgres");
++    private static final String DB_PASSWORD = System.getProperty("db.password", "postgres");
++    private static final boolean HIBERNATE_MODE = "hibernate".equalsIgnoreCase(System.getProperty("schema.mode"));
 
-```java
-public class CarRentingSystem {
-    public static void main(String[] args) {
-        System.out.println("Hello World!");
-    }
-}
+     public static void main(String[] args) {
+-        System.out.println("Hello World!");
++        if (!HIBERNATE_MODE) {
++            runMigrations();
++        }
++        EntityManagerFactory emf = Persistence.createEntityManagerFactory("carRentalPU", connectionSettings());
++        try {
++            DataSeeder.seed(emf);
++            if (databaseObjectsExist(emf)) {
++                refreshBranchRevenue(emf);
++            } else {
++                System.out.println("Views/functions not found. Run V2__database_objects.sql "
++                        + "in pgAdmin, or start the app without -Dschema.mode=hibernate.");
++            }
++        } finally {
++            emf.close();
++        }
+     }
+ }
 ```
 
-**After** (shortened; see the file for the full code)
-
-```java
-public static void main(String[] args) {
-    if (!HIBERNATE_MODE) {
-        runMigrations();                      // 1. Flyway: V1, V2, V3
-    }
-    EntityManagerFactory emf = Persistence.createEntityManagerFactory("carRentalPU", connectionSettings());
-    try {
-        DataSeeder.seed(emf);                 // 2. sample data (skips if already seeded)
-        if (databaseObjectsExist(emf)) {
-            refreshBranchRevenue(emf);        // 3. REFRESH MATERIALIZED VIEW CONCURRENTLY
-            demoAdvancedObjects(emf);         // 4. print view + MV, call a function
-            demoUpdateAndDelete(emf);         // 5. call a procedure, then update/delete (Bonus 2)
-        }
-    } finally {
-        emf.close();
-    }
-}
-```
-
-**Why**
-
-- **Flyway runs before Hibernate starts.** Hibernate's `validate` check needs the tables to exist already.
-- **The materialized view is refreshed after seeding.** It stores a saved copy of its results. Flyway creates it while the tables are still empty, so without a refresh it would show zero revenue.
-- **The demo can be run again and again.**
-  - It creates a reservation with the `create_reservation` procedure, changes a car's rate and changes it back, then deletes that reservation.
-  - The seed data ends up exactly as before.
-  - Records are looked up by license plate, email, etc., not by hard-coded ids.
-- **`emf.close()` is in `finally`**, so the connection pool always shuts down, even after an error.
-- **Two run modes:**
-  - Default: Flyway owns the schema (Bonus 1).
-  - `-Dschema.mode=hibernate`: Flyway is skipped and Hibernate creates the tables (requirement 1).
-- **The connection can be changed without editing code:** `-Ddb.url`, `-Ddb.user` and `-Ddb.password` override the defaults. Flyway needs the connection details before the persistence unit exists, so `main()` passes the same values to both.
+- **Why:** Connects every member's work into a single clean, repeatable startup flow: Flyway (`V1`–`V3`) → Hibernate validation → `DataSeeder` → materialized view refresh → clean shutdown (`emf.close()`). Views, functions, and procedures are demonstrated cleanly in pgAdmin via `database/demo_queries.sql`, and Bonus 2 CRUD lives in `ReservationManager`.
 
 ---
 
-## 4. `src/main/java/com/carrental/entity/Car.java`
+### 5.4 New Files Created by Omar
 
-**Before**
-
-```java
-@Column(nullable = false)
-private int seating_capacity;
-
-@ManyToOne
-@JoinColumn(name = "branch_id", nullable = false)
-private Branch branch;
-```
-
-**After**
-
-```java
-@Column(nullable = false)
-private int seating_capacity;
-
-@Column(nullable = false)
-private int mileage = 0;
-
-@ManyToOne
-@JoinColumn(name = "branch_id", nullable = false)
-private Branch branch;
-
-// + getMileage() / setMileage(int)
-```
-
-**Why**
-
-- Bonus 1 asks for a migration that changes the schema without losing data (V3 adds `car.mileage`).
-- With `hbm2ddl.auto=validate`, the entity has to match the table, so the field was added here too.
-- Nothing else in the entities changed.
-
----
-
-## 5. `src/main/java/com/carrental/DataSeeder.java` (new)
-
-**Before:** existed only in the team chat.
-**After:** added as is, **with no code changes**.
-
-**Why:** requirement 1 (at least 2 rows per table). It inserts 3 branches, 6 employees, 8 cars, 6 customers, 7 reservations and 8 payments. It already skips itself when the database has data, so running the app twice is safe.
-
----
-
-## 6. `src/main/java/com/carrental/ReservationManager.java` (new)
-
-**Before:** nothing.
-
-**After:** one class with all the update and delete methods:
-
-| Update | Delete |
+| File | Purpose |
 |---|---|
-| `updateCarDailyRate`, `updateCarStatus`, `updateCarMileage`, `updateCustomerContact`, `updateReservationStatus`, `updatePaymentStatus` | `deletePayment`, `deleteReservation` (removes its payments first), `deleteCustomer` (refuses if the customer has reservations) |
-
-```java
-public boolean updateCarDailyRate(int carId, double newRate) {
-    return inTransaction(em -> {
-        Car car = em.find(Car.class, carId);
-        if (car == null) return false;
-        car.setDaily_rate(newRate);   // Hibernate saves the change on commit
-        return true;
-    });
-}
-```
-
-**Why**
-
-- Bonus 2 asks for "Java methods using EntityManager to update and delete existing records in one class".
-- **Updates** use `em.find()` plus a setter. Hibernate notices the change and writes it on commit, so no SQL is needed.
-- **Deletes** use `em.remove()`.
-- `payment.reservation_id` is `NOT NULL`, so a reservation's payments are removed before the reservation itself.
-- A customer with reservations is **not** deleted, so booking history isn't lost.
-- Every method runs in its own transaction and rolls back on error.
-- Methods return `false` if the record doesn't exist, instead of crashing.
+| `src/main/java/com/carrental/ReservationManager.java` | **Bonus 2:** Single class with plain Lab 8-style `EntityManager` update/delete methods (no lambdas): `updateCarDailyRate`, `updateCarMileage`, `updateReservationStatus`, `deletePayment`, and `deleteReservation` (removes child payments first). |
+| `src/main/resources/db/migration/V1__schema.sql` | **Bonus 1 (baseline schema):** Creates all 6 tables matching the JPA entities (`DOUBLE PRECISION`, `VARCHAR(11)` phones, identity keys) with readable constraint names (`uk_*`, `fk_*`, `ck_*`) and Phase 1 `CHECK` constraints. |
+| `src/main/resources/db/migration/V3__add_mileage.sql` | **Bonus 1 (schema evolution):** Adds `car.mileage INTEGER NOT NULL DEFAULT 0` (`IF NOT EXISTS`) and `ck_car_mileage CHECK (mileage >= 0)` without losing existing rows. |
+| `database/demo_queries.sql` | pgAdmin presentation script covering views, MV refresh, `EXPLAIN` index scan, all 4 functions, rollback-wrapped procedure calls, and `flyway_schema_history`. |
+| `README.md` | Requirement map, project layout, setup & run instructions (Flyway vs. Hibernate-only mode), and Phase 1 vs. Phase 2 differences. |
+| `CHANGES.md` | This per-member before/after changelog. |
 
 ---
 
-## 7. `src/main/resources/db/migration/V1__schema.sql` (new)
+## Commit History & Verification
 
-**Before:** Hibernate created the tables (`hbm2ddl.auto=update`).
+### Commits (`main` → `phase2-database-objects`)
+1. `9c4840a` — Core Phase 2 integration (Flyway `V1`–`V3`, `DataSeeder`, `ReservationManager`, `CarRentingSystem`, `Car.mileage`, `demo_queries.sql`, `README.md`, `CHANGES.md`)
+2. `d39d215` — Shortened Flyway migration filenames (`V1__schema.sql`, `V2__database_objects.sql`, `V3__add_mileage.sql`)
+3. `8d80cff` — Removed inline/header comments across Java, XML, and SQL files
 
-**After:** Flyway creates them from this script.
-
-**Why and how**
-
-- **The tables match the entities exactly**, so Hibernate's `validate` check passes. The script was written by comparing against the DDL Hibernate itself generates:
-  - Java `double` → `DOUBLE PRECISION`
-  - `String` → `VARCHAR(255)`
-  - `phone` → `VARCHAR(11)`
-  - keys → `GENERATED BY DEFAULT AS IDENTITY`
-- **CHECK constraints from the Phase 1 design were added back** (Hibernate can't generate them from the entities). They use the upper-case values the Java code stores, and are listed below.
-- **Constraints have readable names** (`fk_reservation_car`, `uk_customer_email`, ...) instead of Hibernate's random ones (`fk41v6ueo0hiran65w8y1cta2c2`), so error messages are understandable.
-
-The CHECK constraints:
-
-| Table | Rule |
-|---|---|
-| customer, employee | `char_length(phone) = 11` |
-| car | `daily_rate > 0`, `seating_capacity > 0`, status in `AVAILABLE/RENTED/MAINTENANCE` |
-| employee | `salary > 0`, an employee can't be their own supervisor |
-| reservation | `total_cost >= 0`, `return_date > pickup_date`, status in `PENDING/CONFIRMED/ACTIVE/COMPLETED/CANCELLED` |
-| payment | `amount > 0`, method in `CASH/CREDIT_CARD/DEBIT_CARD/ONLINE`, status in `PENDING/PAID/FAILED/REFUNDED` |
-
----
-
-## 8. `src/main/resources/db/migration/V2__database_objects.sql` (new)
-
-The team's SQL from the chat and `plpgsql.sql`, combined into one migration.
-
-| Part | Change |
-|---|---|
-| `v_reservation_details` (view) | none |
-| `mv_branch_revenue` + `idx_mv_branch_revenue` (materialized view) | none |
-| `idx_reservation_car` (index) | none |
-| 4 functions, 7 procedures, 3 triggers | only the booking-status rename below |
-
-**The booking-status rename (before → after):**
-
-| Where | Before | After |
-|---|---|---|
-| `is_car_available` | `booking_status IN ('RESERVED', 'ACTIVE')` | `booking_status IN ('CONFIRMED', 'ACTIVE')` |
-| `create_reservation` | inserts `'RESERVED'` | inserts `'CONFIRMED'` |
-| `pickup_car` | `IF v_status <> 'RESERVED'` | `IF v_status <> 'CONFIRMED'` |
-| `complete_reservation` | `NOT IN ('RESERVED', 'ACTIVE')` | `NOT IN ('CONFIRMED', 'ACTIVE')` |
-| `cancel_old_reservations` | `WHERE booking_status = 'RESERVED'` | `WHERE booking_status = 'CONFIRMED'` |
-| `check_reservation` trigger: overlap check (2 places) | `IN ('RESERVED', 'ACTIVE')` | `IN ('CONFIRMED', 'ACTIVE')` |
-| `check_reservation` trigger: status default | `NEW.booking_status := 'RESERVED'` | `NEW.booking_status := 'PENDING'` |
-
-**Why**
-
-- **The team used two different names for the same booking state.**
-  - `DataSeeder`, the view demo query (`WHERE booking_status = 'CONFIRMED'`) and the Phase 1 design all use `PENDING / CONFIRMED / ACTIVE / COMPLETED / CANCELLED`.
-  - Only `plpgsql.sql` used `RESERVED`.
-- **That mismatch caused real bugs:**
-  - `is_car_available` ignored `CONFIRMED` bookings, so the seeded Tucson booking (20 to 27 Dec) could be booked a second time.
-  - `pickup_car` refused every seeded `CONFIRMED` reservation.
-- **The status default became `PENDING`** to match the column default and the Phase 1 design.
-- **The index** speeds up `is_car_available()` and the trigger's overlap check, which both look up reservations by `car_id`.
-- `EXPLAIN` confirms the planner uses it.
-
----
-
-## 9. `src/main/resources/db/migration/V3__add_mileage.sql` (new)
-
-```sql
-ALTER TABLE car ADD COLUMN IF NOT EXISTS mileage INTEGER NOT NULL DEFAULT 0;
-ALTER TABLE car ADD CONSTRAINT ck_car_mileage CHECK (mileage >= 0);
-```
-
-**Why**
-
-- **Bonus 1: a schema change that keeps existing data.** Existing cars get `mileage = 0` and no rows are lost.
-- **`IF NOT EXISTS`** means a database first built in Hibernate-only mode (where Hibernate already added the column) can still be moved to Flyway.
-
----
-
-## 10. `database/demo_queries.sql` (new)
-
-Queries to run in pgAdmin during the presentation:
-
-- the view and the materialized view, plus a refresh
-- `EXPLAIN` showing the index is used
-- every function
-- every procedure, inside `BEGIN ... ROLLBACK` so the data isn't changed
-- the Flyway history table
-
-**Why it's in `database/` and not `src/main/resources`:** the app never runs it, and everything in `resources` gets packed into the jar.
-
----
-
-## 11. Not changed (on purpose)
-
-- `Branch`, `Customer`, `Employee`, `Reservation` and `Payment` entities.
-- **Phase 1 files** (PDF, ERD, `SQL(Car_Renting_System).sql`). They describe the Phase 1 design and are kept as delivered.
-- **Phase 1 vs the code.** The code is the source of truth now. The differences are listed in `README.md` → "Differences from the Phase 1 design":
-  - status capitalisation
-  - payment method names
-  - `manufacture_date` (Phase 1: `manufacturer_date`)
-  - `double` instead of `NUMERIC` for money
+### Verified on PostgreSQL 17
+- First run applies `V1`–`V3`, passes Hibernate `validate`, seeds all 6 tables, refreshes `mv_branch_revenue`, and completes the repeatable demo.
+- Second run applies `0` migrations, skips seeding, and leaves data unchanged.
+- Invalid inputs (double booking, `return_date <= pickup_date`, overpayment) are rejected by constraints/triggers.
+- `database/demo_queries.sql` runs cleanly without errors.
+- `-Dschema.mode=hibernate` creates tables via Hibernate on an empty database and gracefully reports missing `V2` objects.

@@ -27,7 +27,7 @@ Car-renting-system/
 │   └── demo_queries.sql                      queries to run in pgAdmin for the demo (not run by the app)
 └── src/main/
     ├── java/com/carrental/
-    │   ├── CarRentingSystem.java             main: Flyway -> Hibernate -> seed -> refresh MV -> demo
+    │   ├── CarRentingSystem.java             main: Flyway -> Hibernate -> seed -> refresh MV
     │   ├── DataSeeder.java                   sample data
     │   ├── ReservationManager.java           Bonus 2: EntityManager update/delete
     │   └── entity/                           the 6 JPA entities
@@ -56,7 +56,7 @@ Run `CarRentingSystem` in NetBeans. Order of events:
 2. Hibernate starts with `hbm2ddl.auto=validate` and checks the entities match the tables.
 3. `DataSeeder` inserts the sample data (skipped if the tables already have data).
 4. `mv_branch_revenue` is refreshed so the report includes the seeded rows.
-5. Demo: prints the view and materialized view, calls a function and a procedure, then updates and deletes records with `ReservationManager`. The demo puts the data back the way it was, so you can run it again.
+5. Run `database/demo_queries.sql` in pgAdmin to demo the views, functions, procedures, and index, and right-click `ReservationManager.java` → **Run File** in NetBeans to demo Bonus 2.
 
 ### Hibernate-only mode (requirement 1)
 
