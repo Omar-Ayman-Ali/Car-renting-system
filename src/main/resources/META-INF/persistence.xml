@@ -1,21 +1,25 @@
-/* 
- * Click nbfs://nbhost/SystemFileSystem/Templates/Licenses/license-default.txt to change this license
- * Click nbfs://nbhost/SystemFileSystem/Templates/Other/SQLTemplate.sql to edit this template
- */
-/**
- * Author:  Omar Ayman
- * Created: Nov 30, 2026
- */
-
 <?xml version="1.0" encoding="UTF-8"?>
 <persistence xmlns="https://jakarta.ee/xml/ns/persistence" version="3.0">
   <persistence-unit name="carRentalPU">
+    <provider>org.hibernate.jpa.HibernatePersistenceProvider</provider>
+    <class>com.carrental.entity.Branch</class>
+    <class>com.carrental.entity.Car</class>
+    <class>com.carrental.entity.Customer</class>
+    <class>com.carrental.entity.Employee</class>
+    <class>com.carrental.entity.Reservation</class>
+    <class>com.carrental.entity.Payment</class>
+    <exclude-unlisted-classes>true</exclude-unlisted-classes>
     <properties>
+      <!-- Same defaults as CarRentingSystem.java, which also passes them to Flyway.
+           Override at run time with -Ddb.url=... -Ddb.user=... -Ddb.password=... -->
       <property name="jakarta.persistence.jdbc.driver" value="org.postgresql.Driver"/>
       <property name="jakarta.persistence.jdbc.url" value="jdbc:postgresql://localhost:5432/car_rental"/>
       <property name="jakarta.persistence.jdbc.user" value="postgres"/>
       <property name="jakarta.persistence.jdbc.password" value="postgres"/>
-      <property name="hibernate.hbm2ddl.auto" value="update"/>
+      <!-- Default mode: Flyway owns the schema (db/migration) and Hibernate only checks
+           that the entities match it. Running with -Dschema.mode=hibernate skips Flyway and
+           switches this to "update" so Hibernate creates the tables itself (requirement 1). -->
+      <property name="hibernate.hbm2ddl.auto" value="validate"/>
       <property name="hibernate.show_sql" value="true"/>
       <property name="hibernate.format_sql" value="true"/>
     </properties>
