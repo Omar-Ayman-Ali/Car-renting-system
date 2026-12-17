@@ -36,6 +36,10 @@ public class Car {
     @Column(nullable = false)
     private int seating_capacity;
 
+    // added by migration V3__add_car_mileage.sql
+    @Column(nullable = false)
+    private int mileage = 0;
+
     @ManyToOne
     @JoinColumn(name = "branch_id", nullable = false)
     private Branch branch;
@@ -132,6 +136,14 @@ public class Car {
 
     public void setSeating_capacity(int seating_capacity) {
         this.seating_capacity = seating_capacity;
+    }
+
+    public int getMileage() {
+        return mileage;
+    }
+
+    public void setMileage(int mileage) {
+        this.mileage = mileage;
     }
 
     public Branch getBranch() {
