@@ -21,9 +21,9 @@ Everything was tested on a clean PostgreSQL 17 database:
 | `entity/Car.java` | changed | new `mileage` field to match migration V3 |
 | `DataSeeder.java` | new | the team's seeder, **unchanged** |
 | `ReservationManager.java` | new | Bonus 2: update and delete with EntityManager |
-| `db/migration/V1__initial_schema.sql` | new | tables, keys, CHECK constraints |
-| `db/migration/V2__views_functions_procedures_indexes.sql` | new | the team's view, MV, index and PL/pgSQL; `RESERVED` became `CONFIRMED` |
-| `db/migration/V3__add_car_mileage.sql` | new | adds a column to a table that has data, without losing any (Bonus 1) |
+| `db/migration/V1__schema.sql` | new | tables, keys, CHECK constraints |
+| `db/migration/V2__database_objects.sql` | new | the team's view, MV, index and PL/pgSQL; `RESERVED` became `CONFIRMED` |
+| `db/migration/V3__add_mileage.sql` | new | adds a column to a table that has data, without losing any (Bonus 1) |
 | `database/demo_queries.sql` | new | queries to run in pgAdmin during the demo |
 | `README.md` | new | requirement map, how to run |
 | `CHANGES.md` | new | this file |
@@ -197,7 +197,7 @@ private Branch branch;
 @Column(nullable = false)
 private int seating_capacity;
 
-// added by migration V3__add_car_mileage.sql
+// added by migration V3__add_mileage.sql
 @Column(nullable = false)
 private int mileage = 0;
 
@@ -258,7 +258,7 @@ public boolean updateCarDailyRate(int carId, double newRate) {
 
 ---
 
-## 7. `src/main/resources/db/migration/V1__initial_schema.sql` (new)
+## 7. `src/main/resources/db/migration/V1__schema.sql` (new)
 
 **Before:** Hibernate created the tables (`hbm2ddl.auto=update`).
 
@@ -286,7 +286,7 @@ The CHECK constraints:
 
 ---
 
-## 8. `src/main/resources/db/migration/V2__views_functions_procedures_indexes.sql` (new)
+## 8. `src/main/resources/db/migration/V2__database_objects.sql` (new)
 
 The team's SQL from the chat and `plpgsql.sql`, combined into one migration.
 
@@ -323,7 +323,7 @@ The team's SQL from the chat and `plpgsql.sql`, combined into one migration.
 
 ---
 
-## 9. `src/main/resources/db/migration/V3__add_car_mileage.sql` (new)
+## 9. `src/main/resources/db/migration/V3__add_mileage.sql` (new)
 
 ```sql
 ALTER TABLE car ADD COLUMN IF NOT EXISTS mileage INTEGER NOT NULL DEFAULT 0;

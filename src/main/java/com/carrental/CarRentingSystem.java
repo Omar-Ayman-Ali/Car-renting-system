@@ -22,7 +22,7 @@ import org.flywaydb.core.Flyway;
  * Hibernate-only run (-Dschema.mode=hibernate):
  *   Flyway is skipped and Hibernate creates the tables itself (hbm2ddl.auto=update).
  *   Views, functions and procedures then come from running
- *   src/main/resources/db/migration/V2__views_functions_procedures_indexes.sql by hand.
+ *   src/main/resources/db/migration/V2__database_objects.sql by hand.
  *
  * Connection settings can be overridden with -Ddb.url, -Ddb.user and -Ddb.password.
  *
@@ -49,7 +49,7 @@ public class CarRentingSystem {
                 demoAdvancedObjects(emf);
                 demoUpdateAndDelete(emf);
             } else {
-                System.out.println("Views/functions not found. Run V2__views_functions_procedures_indexes.sql "
+                System.out.println("Views/functions not found. Run V2__database_objects.sql "
                         + "in pgAdmin, or start the app without -Dschema.mode=hibernate.");
             }
         } finally {

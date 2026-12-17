@@ -9,7 +9,7 @@ Java 21 + Maven + Hibernate 6 + PostgreSQL + Flyway.
 | Entities with PKs, FKs, relationships | `src/main/java/com/carrental/entity/` (Branch, Car, Customer, Employee, Reservation, Payment) |
 | Hibernate creates the tables | `-Dschema.mode=hibernate` run (sets `hbm2ddl.auto=update`), see below |
 | Data seeding (2+ rows per table) | `DataSeeder.java` (3 branches, 6 employees, 8 cars, 6 customers, 7 reservations, 8 payments) |
-| View (complex joins) | `v_reservation_details` in `V2__views_functions_procedures_indexes.sql` |
+| View (complex joins) | `v_reservation_details` in `V2__database_objects.sql` |
 | Materialized view (reporting) | `mv_branch_revenue` (+ unique index for `REFRESH ... CONCURRENTLY`) in V2 |
 | Function returning a value | `is_car_available`, `calculate_total_cost`, `next_available_car`, `customer_stats` in V2 |
 | Stored procedure | `create_reservation`, `pickup_car`, `complete_reservation`, `cancel_reservation`, `record_payment`, `change_daily_rate`, `cancel_old_reservations` in V2 |
@@ -34,9 +34,9 @@ Car-renting-system/
     └── resources/
         ├── META-INF/persistence.xml          persistence unit "carRentalPU"
         └── db/migration/
-            ├── V1__initial_schema.sql        tables, keys, CHECK constraints
-            ├── V2__views_functions_procedures_indexes.sql
-            └── V3__add_car_mileage.sql       adds a column to a table that has data, without losing any
+            ├── V1__schema.sql                tables, keys, CHECK constraints
+            ├── V2__database_objects.sql      view, materialized view, index, PL/pgSQL
+            └── V3__add_mileage.sql           adds a column to a table that has data, without losing any
 ```
 
 ## Setup
