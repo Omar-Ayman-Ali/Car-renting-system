@@ -3,32 +3,21 @@ package com.carrental;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityManagerFactory;
 import jakarta.persistence.Persistence;
-import java.util.HashMap;
-import java.util.Map;
 import org.flywaydb.core.Flyway;
 
 public class CarRentingSystem {
 
-    private static final String DB_URL = System.getProperty("db.url", "jdbc:postgresql://localhost:5432/car_rental");
-    private static final String DB_USER = System.getProperty("db.user", "postgres");
-    private static final String DB_PASSWORD = System.getProperty("db.password", "postgres");
-    private static final boolean HIBERNATE_MODE = "hibernate".equalsIgnoreCase(System.getProperty("schema.mode"));
+    private static final String DB_URL = "jdbc:postgresql://localhost:5432/car_rental";
+    private static final String DB_USER = "postgres";
+    private static final String DB_PASSWORD = "postgres";
 
     public static void main(String[] args) {
-        if (!HIBERNATE_MODE) {
-            runMigrations();
-        }
+        runMigrations();
 
-        EntityManagerFactory emf = Persistence.createEntityManagerFactory("carRentalPU", connectionSettings());
+        EntityManagerFactory emf = Persistence.createEntityManagerFactory("carRentalPU");
         try {
             DataSeeder.seed(emf);
-
-            if (databaseObjectsExist(emf)) {
-                refreshBranchRevenue(emf);
-            } else {
-                System.out.println("Views/functions not found. Run V2__database_objects.sql "
-                        + "in pgAdmin, or start the app without -Dschema.mode=hibernate.");
-            }
+            refreshBranchRevenue(emf);
         } finally {
             emf.close();
         }
@@ -42,27 +31,6 @@ public class CarRentingSystem {
                 .load();
         int applied = flyway.migrate().migrationsExecuted;
         System.out.println("Flyway: " + applied + " migration(s) applied.");
-    }
-
-    private static Map<String, Object> connectionSettings() {
-        Map<String, Object> settings = new HashMap<>();
-        settings.put("jakarta.persistence.jdbc.url", DB_URL);
-        settings.put("jakarta.persistence.jdbc.user", DB_USER);
-        settings.put("jakarta.persistence.jdbc.password", DB_PASSWORD);
-        if (!HIBERNATE_MODE) {
-            settings.put("hibernate.hbm2ddl.auto", "validate");
-        }
-        return settings;
-    }
-
-    private static boolean databaseObjectsExist(EntityManagerFactory emf) {
-        EntityManager em = emf.createEntityManager();
-        try {
-            Object mv = em.createNativeQuery("SELECT to_regclass('mv_branch_revenue')::text").getSingleResult();
-            return mv != null;
-        } finally {
-            em.close();
-        }
     }
 
     private static void refreshBranchRevenue(EntityManagerFactory emf) {

@@ -277,7 +277,8 @@ And his standalone test queries were organized into `database/demo_queries.sql` 
 +      <property name="jakarta.persistence.jdbc.driver" value="org.postgresql.Driver"/>
        <property name="jakarta.persistence.jdbc.password" value="postgres"/>
 +      <property name="hibernate.cache.provider_class" value="org.hibernate.cache.NoCacheProvider"/>
-       <property name="hibernate.hbm2ddl.auto" value="update"/>
+-      <property name="hibernate.hbm2ddl.auto" value="update"/>
++      <property name="hibernate.hbm2ddl.auto" value="validate"/>
 -      <property name="hibernate.show_sql" value="true"/>
 -      <property name="hibernate.format_sql" value="true"/>
      </properties>
@@ -287,8 +288,8 @@ And his standalone test queries were organized into `database/demo_queries.sql` 
 
 - **Why:**
   1. The NetBeans comment above `<?xml ...?>` made the file invalid XML (Hibernate failed to parse it on startup).
-  2. Matches Lab 8 (Slide 39) exactly: JPA `3.1` schema header, `transaction-type="RESOURCE_LOCAL"`, explicit `<provider>` and 6 `<class>` entries, `hibernate.cache.provider_class`, and `hibernate.hbm2ddl.auto=update`.
-  3. In Flyway mode (default), `CarRentingSystem.connectionSettings()` switches `hibernate.hbm2ddl.auto` to `validate` at runtime so Flyway owns schema DDL while Hibernate-only mode (`-Dschema.mode=hibernate`) uses `persistence.xml`'s `update` directly.
+  2. Matches Lab 8 (Slide 39) structure: JPA `3.1` schema header, `transaction-type="RESOURCE_LOCAL"`, explicit `<provider>` and 6 `<class>` entries, and `hibernate.cache.provider_class`.
+  3. Uses `validate` so Flyway owns schema DDL (`V1`–`V3`) and Hibernate checks that the 6 entities match without trying to `ALTER` columns used by views.
 
 ---
 
@@ -296,25 +297,17 @@ And his standalone test queries were organized into `database/demo_queries.sql` 
 
 ```diff
  public class CarRentingSystem {
-+    private static final String DB_URL = System.getProperty("db.url", "jdbc:postgresql://localhost:5432/car_rental");
-+    private static final String DB_USER = System.getProperty("db.user", "postgres");
-+    private static final String DB_PASSWORD = System.getProperty("db.password", "postgres");
-+    private static final boolean HIBERNATE_MODE = "hibernate".equalsIgnoreCase(System.getProperty("schema.mode"));
++    private static final String DB_URL = "jdbc:postgresql://localhost:5432/car_rental";
++    private static final String DB_USER = "postgres";
++    private static final String DB_PASSWORD = "postgres";
 
      public static void main(String[] args) {
 -        System.out.println("Hello World!");
-+        if (!HIBERNATE_MODE) {
-+            runMigrations();
-+        }
-+        EntityManagerFactory emf = Persistence.createEntityManagerFactory("carRentalPU", connectionSettings());
++        runMigrations();
++        EntityManagerFactory emf = Persistence.createEntityManagerFactory("carRentalPU");
 +        try {
 +            DataSeeder.seed(emf);
-+            if (databaseObjectsExist(emf)) {
-+                refreshBranchRevenue(emf);
-+            } else {
-+                System.out.println("Views/functions not found. Run V2__database_objects.sql "
-+                        + "in pgAdmin, or start the app without -Dschema.mode=hibernate.");
-+            }
++            refreshBranchRevenue(emf);
 +        } finally {
 +            emf.close();
 +        }

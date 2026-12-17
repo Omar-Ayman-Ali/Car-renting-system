@@ -7,7 +7,7 @@ Java 21 + Maven + Hibernate 6 + PostgreSQL + Flyway.
 | Requirement | Where |
 |---|---|
 | Entities with PKs, FKs, relationships | `src/main/java/com/carrental/entity/` (Branch, Car, Customer, Employee, Reservation, Payment) |
-| Hibernate creates the tables | `-Dschema.mode=hibernate` run (sets `hbm2ddl.auto=update`), see below |
+| Hibernate creates the tables | Set `hibernate.hbm2ddl.auto` to `update` in `persistence.xml` and comment out `runMigrations()` |
 | Data seeding (2+ rows per table) | `DataSeeder.java` (3 branches, 6 employees, 8 cars, 6 customers, 7 reservations, 8 payments) |
 | View (complex joins) | `v_reservation_details` in `V2__database_objects.sql` |
 | Materialized view (reporting) | `mv_branch_revenue` (+ unique index for `REFRESH ... CONCURRENTLY`) in V2 |
@@ -43,8 +43,7 @@ Car-renting-system/
 
 1. Create the database once: `CREATE DATABASE car_rental;`
 2. Default connection is `localhost:5432`, user `postgres`, password `postgres`.
-   Change it in `persistence.xml` **and** the defaults at the top of `CarRentingSystem.java`,
-   or pass `-Ddb.url=... -Ddb.user=... -Ddb.password=...` (NetBeans: Project Properties → Run → VM Options).
+   Change it in `persistence.xml` **and** the constants at the top of `CarRentingSystem.java` if your local credentials differ.
 
 ## Running
 
@@ -60,9 +59,9 @@ Run `CarRentingSystem` in NetBeans. Order of events:
 
 ### Hibernate-only mode (requirement 1)
 
-VM option `-Dschema.mode=hibernate`: Flyway is skipped and Hibernate creates the tables itself (`hbm2ddl.auto=update`).
-Use an **empty** database for this (e.g. `car_rental_hibernate`, passed with `-Ddb.url`).
-Views, functions and procedures are not created in this mode; run the V2 file by hand in pgAdmin if you need them.
+To demonstrate Hibernate creating the tables without Flyway on an empty database:
+1. Change `hibernate.hbm2ddl.auto` from `validate` to `update` in `persistence.xml` (and point the URL to an empty database like `car_rental_hibernate`).
+2. Comment out `runMigrations();` and `refreshBranchRevenue(emf);` in `CarRentingSystem.java`, then click **Run**.
 
 > Don't mix the modes on the same database: Flyway expects to own the schema it creates.
 > If `car_rental` already has tables Hibernate created, Flyway treats them as V1 (`baselineOnMigrate`) and applies only V2 and V3.
